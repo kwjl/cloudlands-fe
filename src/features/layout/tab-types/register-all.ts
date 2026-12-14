@@ -19,6 +19,7 @@ import {
   faGear,
   faHouse,
   faCodeCommit,
+  faCube,
   faRobot,
   faCode,
 } from '@fortawesome/free-solid-svg-icons';
@@ -88,6 +89,20 @@ export function registerAllTabTypes(): void {
     },
     get categoryLabel() {
       return m.layout_tabTypes_codeReview_category();
+    },
+    renameable: false,
+  });
+
+  tabTypeRegistry.register({
+    type: 'riscv',
+    loadComponent: () => import('./RiscvTabType.svelte'),
+    defaultWidthTier: 'wide',
+    icon: faCube,
+    get defaultTitle() {
+      return m.riscv_title();
+    },
+    get categoryLabel() {
+      return m.riscv_title();
     },
     renameable: false,
   });

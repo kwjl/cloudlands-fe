@@ -19,6 +19,7 @@ const PANEL_DEFAULT_WIDTH_TIERS = {
   'hook-script': 'medium',
   'local-changes': 'wide',
   note: 'medium',
+  riscv: 'wide',
   overview: 'narrow',
   workspace: 'wide',
   settings: 'narrow',

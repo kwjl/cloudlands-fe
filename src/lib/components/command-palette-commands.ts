@@ -8,6 +8,7 @@ import {
   faFolderOpen,
   faFolderTree,
   faGlobe,
+  faCube,
   faPaperclip,
   faPlay,
   faTerminal,
@@ -82,6 +83,13 @@ export const COMMAND_PALETTE_COMMANDS = [
     },
     icon: faFile,
     shortcut: '⌘N',
+  },
+  {
+    id: 'riscv',
+    get label() {
+      return m.riscv_title();
+    },
+    icon: faCube,
   },
   {
     id: 'open-url',

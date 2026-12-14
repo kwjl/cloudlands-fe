@@ -1,0 +1,139 @@
+<script lang="ts">
+  import { untrack } from 'svelte';
+  import Fa from 'svelte-fa';
+  import { faCube, faArrowUpFromBracket } from '@fortawesome/free-solid-svg-icons';
+  import { Button } from '$lib/components/ui/button';
+  import { FileInput } from '$lib/components/ui/file-input';
+  import { m } from '$shared/paraglide/messages.js';
+  import example from './example.json';
+  import { maxBytes, parseImport, runSchema, type Run, type Receipt } from './run';
+  import Session from './Session.svelte';
+  import './workbench.css';
+
+  let {
+    workspace,
+    start = -1,
+    save,
+    openFile,
+  }: {
+    workspace?: string;
+    start?: number;
+    save?: (packet: string) => Promise<boolean>;
+    openFile?: (file: string, line: number) => void;
+  } = $props();
+  const initial = untrack(() => start);
+  const uid = $props.id();
+  const sample = runSchema.parse(example);
+  let run = $state.raw<Run | undefined>(initial >= 0 ? sample : undefined);
+  let index = $state(Math.max(0, initial));
+  let receipt = $state.raw<Receipt>();
+  let error = $state('');
+  let picker: { openPicker: () => void };
+  let files = $state<FileList>();
+  let loading = $state(false);
+  function load(data?: Run, selected = 0) {
+    run = data;
+    index = selected;
+    error = '';
+    receipt = undefined;
+  }
+  async function read(input?: FileList) {
+    const file = input?.[0];
+    if (!file || loading) return;
+    loading = true;
+    try {
+      if (file.size > maxBytes) {
+        error = '2 MiB';
+        return;
+      }
+      const result = parseImport(await file.text());
+      if ('error' in result) {
+        error = result.error;
+        return;
+      }
+      if ('receipt' in result) {
+        load();
+        receipt = result.receipt;
+      } else load(result.run);
+    } catch {
+      error = 'JSON';
+    } finally {
+      loading = false;
+      files = undefined;
+    }
+  }
+</script>
+
+<section class="riscv" aria-label={m.riscv_title()}>
+  <header class="rv-bar">
+    <div class="rv-row">
+      <Fa icon={faCube} class="text-primary-ink" size="lg" />
+      <strong>{m.riscv_title()}</strong>
+      {#if workspace}<small class="truncate">{workspace}</small>{/if}
+    </div>
+    <div class="rv-row">
+      {#if run?.synthetic}<span class="rv-tag text-warning-ink">{m.riscv_example()}</span>
+      {:else if run || receipt}<span class="rv-tag">{m.riscv_imported()}</span>{/if}
+      <FileInput
+        id={uid}
+        bind:this={picker}
+        bind:files
+        hiddenHost
+        accept=".json"
+        onFilesChange={read}
+      />
+      <Button size="sm" variant="outline" {loading} onclick={() => picker.openPicker()}>
+        <Fa icon={faArrowUpFromBracket} />{m.riscv_import()}
+      </Button>
+      {#if run || receipt}<Button size="sm" variant="ghost" onclick={() => load()}
+          >{m.riscv_clear()}</Button
+        >{/if}
+    </div>
+  </header>
+  {#if error}<p class="rv-alert" role="alert">{m.riscv_invalid()} · {error}</p>{/if}
+  {#if run}
+    <div class="rv-bar bg-surface-1">
+      <div class="rv-row">
+        {#each run.variants as variant, i (variant.run)}
+          <Button
+            size="sm"
+            variant="ghost"
+            active={index === i}
+            aria-pressed={index === i}
+            onclick={() => (index = i)}
+          >
+            {variant.config} · {variant.run}
+          </Button>
+        {/each}
+      </div>
+      <code>{run.revision}</code>
+    </div>
+    {#each run.variants as selected, i (selected)}
+      <div hidden={index !== i}>
+        <Session
+          variant={selected}
+          baseline={run.variants[0]}
+          revision={run.revision}
+          example={run.synthetic}
+          active={index === i}
+          {save}
+          {openFile}
+        />
+      </div>
+    {/each}
+  {:else if receipt}
+    <div class="rv-body rv-stack">
+      <h2>{receipt.tool} · {receipt.run}</h2>
+      <strong>{receipt.status === 'dry_run' ? m.riscv_dry() : receipt.status}</strong>
+      <p>{m.riscv_receipt()}</p>
+      {#each receipt.artifacts as file}<code>{file}</code>{/each}
+    </div>
+  {:else}
+    <div class="rv-empty rv-stack">
+      <Fa icon={faCube} size="2x" class="text-primary-ink" />
+      <h2>{m.riscv_empty()}</h2>
+      <p>{m.riscv_format()}</p>
+      <Button variant="primary" onclick={() => load(sample, 1)}>{m.riscv_load()}</Button>
+    </div>
+  {/if}
+</section>

@@ -40,6 +40,7 @@ export type PanelTabType =
   | 'activity'
   | 'activity-changes'
   | 'code-review'
+  | 'riscv'
   | 'agent-overview';
 
 /** A single tab within a panel */

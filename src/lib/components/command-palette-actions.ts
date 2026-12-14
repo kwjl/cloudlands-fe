@@ -1,4 +1,6 @@
 /** Side effects the command palette runs for a picked row. */
+import { m } from '$shared/paraglide/messages.js';
+import { openTabInRightmostColumnRequested } from '$store/renderer/slices/panel-layout/panel-layout-slice';
 import { goto } from '$app/navigation';
 import { faFile } from '@fortawesome/free-solid-svg-icons';
 import { openDevConsole } from '$features/dev-console/dev-console-client';
@@ -81,6 +83,18 @@ export function runPaletteCommand(commandId: string, context: PaletteCommandCont
       return true;
     case 'new-file':
       if (workspaceId) appStore.dispatch(commandPaletteNewFileRequested(workspaceId));
+      return true;
+    case 'riscv':
+      if (workspaceId) {
+        appStore.dispatch(
+          openTabInRightmostColumnRequested(workspaceId, {
+            type: 'riscv',
+            workspaceId,
+            title: m.riscv_title(),
+            closable: true,
+          }),
+        );
+      }
       return true;
     case 'open-url':
       // Open a browser panel with default URL

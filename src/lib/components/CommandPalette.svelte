@@ -173,6 +173,7 @@
     ].filter(
       (command) =>
         !($isCollaborator$ && WORKSPACE_OWNER_ONLY_COMMAND_IDS.has(command.id)) &&
+        (workspaceId || command.id !== 'riscv') &&
         !(!$canUseBrowser$ && command.id === 'open-url') &&
         !($hidesAgentLifecycleActions$ && command.id === 'new-agent') &&
         !(!$canCreate$ && command.id === 'new-workspace') &&

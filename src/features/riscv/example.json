@@ -1,0 +1,502 @@
+{
+  "schema": "intent.riscv.v1",
+  "synthetic": true,
+  "revision": "synthetic-v1",
+  "variants": [
+    {
+      "config": "RocketConfig",
+      "cores": 1,
+      "build": "1111111111111111111111111111111111111111111111111111111111111111",
+      "run": "demo-01",
+      "seed": 42,
+      "tools": "Illustrative only",
+      "devices": [
+        {
+          "name": "UART",
+          "bus": "pbus",
+          "base": "0x40001000",
+          "size": "0x1000"
+        },
+        {
+          "name": "Timer",
+          "bus": "pbus",
+          "base": "0x40002000",
+          "size": "0x1000"
+        },
+        {
+          "name": "Status",
+          "bus": "pbus",
+          "base": "0x40003000",
+          "size": "0x1000"
+        }
+      ],
+      "movable": "Status",
+      "firmware": {
+        "elf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "isa": "rv64gc",
+        "abi": "lp64d",
+        "entry": "0x80000000",
+        "program": "poll.elf",
+        "inputs": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "maps": [
+        {
+          "id": "status",
+          "instance": "ChipTop.system.status.ready",
+          "locations": [
+            {
+              "stage": "Chisel",
+              "file": "Status.scala",
+              "line": 14,
+              "text": "val ready = RegInit(false.B)",
+              "signal": "ready"
+            },
+            {
+              "stage": "FIRRTL",
+              "file": "Status.fir",
+              "line": 28,
+              "text": "regreset ready : UInt<1>, clock, reset, UInt<1>(0)",
+              "signal": "ready"
+            },
+            {
+              "stage": "CIRCT",
+              "file": "Status.mlir",
+              "line": 32,
+              "text": "%ready = seq.compreg %next, %clock : i1",
+              "signal": "ready"
+            },
+            {
+              "stage": "RTL",
+              "file": "Status.sv",
+              "line": 51,
+              "text": "assign rdata = {31'b0, ready};",
+              "signal": "ready"
+            },
+            {
+              "stage": "Firmware",
+              "file": "poll.c",
+              "line": 9,
+              "text": "while (!*(volatile unsigned *)0x40003000) {}",
+              "signal": "ready"
+            },
+            {
+              "stage": "Lean",
+              "file": "Status.lean",
+              "line": 6,
+              "text": "def visible (ready : Bool) := ready",
+              "signal": "ready"
+            }
+          ]
+        }
+      ],
+      "spike": {
+        "tool": "Spike · fixture",
+        "elf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "build": "1111111111111111111111111111111111111111111111111111111111111111",
+        "inputs": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "complete": true,
+        "events": [
+          {
+            "hart": 0,
+            "order": 0,
+            "pc": "0x80000000",
+            "insn": "0x40003237",
+            "privilege": "M"
+          },
+          {
+            "hart": 0,
+            "order": 1,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            }
+          },
+          {
+            "hart": 0,
+            "order": 2,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M"
+          },
+          {
+            "hart": 0,
+            "order": 3,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x1"
+            }
+          },
+          {
+            "hart": 0,
+            "order": 4,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M"
+          }
+        ]
+      },
+      "verilator": {
+        "tool": "Verilator · fixture",
+        "elf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "build": "1111111111111111111111111111111111111111111111111111111111111111",
+        "inputs": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "complete": true,
+        "events": [
+          {
+            "hart": 0,
+            "order": 0,
+            "pc": "0x80000000",
+            "insn": "0x40003237",
+            "privilege": "M",
+            "cycle": 24
+          },
+          {
+            "hart": 0,
+            "order": 1,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            },
+            "cycle": 30
+          },
+          {
+            "hart": 0,
+            "order": 2,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M",
+            "cycle": 36
+          },
+          {
+            "hart": 0,
+            "order": 3,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x1"
+            },
+            "cycle": 42
+          },
+          {
+            "hart": 0,
+            "order": 4,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M",
+            "cycle": 48
+          }
+        ]
+      }
+    },
+    {
+      "config": "DualRocketConfig",
+      "cores": 2,
+      "build": "2222222222222222222222222222222222222222222222222222222222222222",
+      "run": "demo-02",
+      "seed": 42,
+      "tools": "Illustrative only",
+      "devices": [
+        {
+          "name": "UART",
+          "bus": "pbus",
+          "base": "0x40001000",
+          "size": "0x1000"
+        },
+        {
+          "name": "Timer",
+          "bus": "pbus",
+          "base": "0x40002000",
+          "size": "0x1000"
+        },
+        {
+          "name": "Status",
+          "bus": "pbus",
+          "base": "0x40001000",
+          "size": "0x1000"
+        }
+      ],
+      "movable": "Status",
+      "firmware": {
+        "elf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "isa": "rv64gc",
+        "abi": "lp64d",
+        "entry": "0x80000000",
+        "program": "poll.elf",
+        "inputs": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "maps": [
+        {
+          "id": "status",
+          "instance": "ChipTop.system.status.ready",
+          "locations": [
+            {
+              "stage": "Chisel",
+              "file": "Status.scala",
+              "line": 14,
+              "text": "val ready = RegInit(false.B)",
+              "signal": "ready"
+            },
+            {
+              "stage": "FIRRTL",
+              "file": "Status.fir",
+              "line": 28,
+              "text": "regreset ready : UInt<1>, clock, reset, UInt<1>(0)",
+              "signal": "ready"
+            },
+            {
+              "stage": "CIRCT",
+              "file": "Status.mlir",
+              "line": 32,
+              "text": "%ready = seq.compreg %next, %clock : i1",
+              "signal": "ready"
+            },
+            {
+              "stage": "RTL",
+              "file": "Status.sv",
+              "line": 51,
+              "text": "assign rdata = {31'b0, ready};",
+              "signal": "ready"
+            },
+            {
+              "stage": "Firmware",
+              "file": "poll.c",
+              "line": 9,
+              "text": "while (!*(volatile unsigned *)0x40001000) {}",
+              "signal": "ready"
+            },
+            {
+              "stage": "Lean",
+              "file": "Status.lean",
+              "line": 6,
+              "text": "def visible (ready : Bool) := ready",
+              "signal": "ready"
+            }
+          ]
+        }
+      ],
+      "spike": {
+        "tool": "Spike · fixture",
+        "elf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "build": "2222222222222222222222222222222222222222222222222222222222222222",
+        "inputs": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "complete": true,
+        "events": [
+          {
+            "hart": 0,
+            "order": 0,
+            "pc": "0x80000000",
+            "insn": "0x40001237",
+            "privilege": "M"
+          },
+          {
+            "hart": 1,
+            "order": 0,
+            "pc": "0x80000000",
+            "insn": "0x40001237",
+            "privilege": "M"
+          },
+          {
+            "hart": 0,
+            "order": 1,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            }
+          },
+          {
+            "hart": 1,
+            "order": 1,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            }
+          },
+          {
+            "hart": 0,
+            "order": 2,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M"
+          },
+          {
+            "hart": 1,
+            "order": 2,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M"
+          },
+          {
+            "hart": 0,
+            "order": 3,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x1"
+            }
+          },
+          {
+            "hart": 1,
+            "order": 3,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x1"
+            }
+          },
+          {
+            "hart": 0,
+            "order": 4,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M"
+          },
+          {
+            "hart": 1,
+            "order": 4,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M"
+          }
+        ]
+      },
+      "verilator": {
+        "tool": "Verilator · fixture",
+        "elf": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "build": "2222222222222222222222222222222222222222222222222222222222222222",
+        "inputs": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "complete": true,
+        "events": [
+          {
+            "hart": 0,
+            "order": 0,
+            "pc": "0x80000000",
+            "insn": "0x40001237",
+            "privilege": "M",
+            "cycle": 24
+          },
+          {
+            "hart": 1,
+            "order": 0,
+            "pc": "0x80000000",
+            "insn": "0x40001237",
+            "privilege": "M",
+            "cycle": 25
+          },
+          {
+            "hart": 0,
+            "order": 1,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            },
+            "cycle": 30
+          },
+          {
+            "hart": 1,
+            "order": 1,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            },
+            "cycle": 31
+          },
+          {
+            "hart": 0,
+            "order": 2,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M",
+            "cycle": 36
+          },
+          {
+            "hart": 1,
+            "order": 2,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M",
+            "cycle": 37
+          },
+          {
+            "hart": 0,
+            "order": 3,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x1"
+            },
+            "cycle": 42
+          },
+          {
+            "hart": 1,
+            "order": 3,
+            "pc": "0x80000004",
+            "insn": "0x00022283",
+            "privilege": "M",
+            "mapping": "status",
+            "write": {
+              "rd": 5,
+              "value": "0x0"
+            },
+            "cycle": 43
+          },
+          {
+            "hart": 0,
+            "order": 4,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M",
+            "cycle": 48
+          },
+          {
+            "hart": 1,
+            "order": 4,
+            "pc": "0x80000008",
+            "insn": "0xfe028ee3",
+            "privilege": "M",
+            "cycle": 49
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -33,6 +33,7 @@
   const disposeStore = startRootStoreLifecycle(store, { startSagas: () => [] });
 
   const paneTitles: Record<PaneFixtureType, string> = {
+    riscv: 'RISC-V workbench',
     note: 'Release plan',
     file: 'panel.ts',
     diff: 'Panel changes',

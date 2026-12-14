@@ -110,6 +110,7 @@ export function panelTabsAreEquivalent(
     case 'settings':
     case 'workspace':
     case 'overview':
+    case 'riscv':
     case 'agent-overview':
     case 'local-changes':
       return true;
