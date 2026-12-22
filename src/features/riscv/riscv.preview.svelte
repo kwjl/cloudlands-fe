@@ -1,10 +1,11 @@
 <script module lang="ts">
   import { definePreview } from '$lib/component-catalog/preview-definition';
-  export const preview = definePreview<{ start: number }>({
+  export const preview = definePreview<{ start: number; showCycles?: boolean }>({
     id: 'riscv',
     title: 'RISC-V workbench',
     defaultState: 'failure',
     states: {
+      cycles: { props: { start: -1, showCycles: true } },
       failure: { props: { start: 1 } },
       parent: { props: { start: 0 } },
       empty: { props: { start: -1 } },
@@ -14,11 +15,11 @@
 
 <script lang="ts">
   import Workbench from './Workbench.svelte';
-  let { start }: { start: number } = $props();
+  let { start, showCycles }: { start: number; showCycles?: boolean } = $props();
 </script>
 
 <div
-  class="h-[min(900px,94vh)] min-h-[480px] w-full min-w-0 overflow-hidden rounded-xl border border-border"
+  class="h-[min(900px,94vh)] min-h-[480px] w-full max-w-[calc(100vw-48px)] min-w-0 overflow-hidden rounded-xl border border-border"
 >
-  <Workbench {start} />
+  <Workbench {start} {showCycles} />
 </div>

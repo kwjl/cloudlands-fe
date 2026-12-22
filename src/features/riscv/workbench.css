@@ -154,3 +154,10 @@
     grid-template-columns: 1fr;
   }
 }
+@container (max-width: 440px) {
+  .riscv .rv-cycles :is(td, th) {
+    white-space: normal;
+    padding: 6px 3px;
+    overflow-wrap: normal;
+  }
+}

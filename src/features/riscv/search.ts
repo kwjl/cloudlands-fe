@@ -100,14 +100,23 @@ export async function approve(p: Proposal, v: Variant, signature: string) {
   try {
     const replay = await proposal(v, s.revision, s.reviewer, s.example);
     if (replay.id !== p.id || (await digest(s)) !== p.id) return false;
-    const key = await crypto.subtle.importKey('spki', decode(s.reviewer), 'Ed25519', false, [
+    return verifyReview(s.reviewer, signature, p.id);
+  } catch {
+    return false;
+  }
+}
+
+export async function verifyReview(reviewer: string, signature: string, id: string) {
+  if (!reviewer || !signature || signature.length > 128) return false;
+  try {
+    const key = await crypto.subtle.importKey('spki', decode(reviewer), 'Ed25519', false, [
       'verify',
     ]);
     return await crypto.subtle.verify(
       'Ed25519',
       key,
       decode(signature),
-      new TextEncoder().encode(p.id),
+      new TextEncoder().encode(id),
     );
   } catch {
     return false;

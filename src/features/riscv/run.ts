@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sameReplay } from './replay';
 
 export const maxBytes = 2_097_152;
 const label = z
@@ -154,13 +155,23 @@ const receipt = z.discriminatedUnion('schema', [
   }),
 ]);
 export type Receipt = { run: string; tool: string; status: string; artifacts: string[] };
-export function parseImport(raw: string): { run: Run } | { receipt: Receipt } | { error: string } {
+export function parseImport(
+  raw: string,
+): { cycles: true } | { run: Run } | { receipt: Receipt } | { error: string } {
   if (new TextEncoder().encode(raw).length > maxBytes) return { error: '2 MiB' };
   let data: unknown;
   try {
     data = JSON.parse(raw);
   } catch {
     return { error: 'JSON' };
+  }
+  if (
+    typeof data === 'object' &&
+    data &&
+    'schema' in data &&
+    data.schema === 'intent.riscv.cycles.v1'
+  ) {
+    return sameReplay(data) ? { cycles: true } : { error: 'replay' };
   }
   const r = receipt.safeParse(data);
   if (r.success) {

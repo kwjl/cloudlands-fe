@@ -1,0 +1,232 @@
+{
+  "schema": "intent.riscv.cycles.v1",
+  "seed": 42,
+  "proofs": {
+    "wiring": [
+      "Quot.sound",
+      "propext"
+    ],
+    "integerUnit": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "x0Read": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "x0Write": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "retire": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "illegalZero": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "signBug": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "fused": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "staged": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "chip": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ]
+  },
+  "declarations": {
+    "wiring": {
+      "file": "Unit.lean",
+      "line": 55,
+      "statement": "theorem wiring (i : Inst) :\n    (encode i).extractLsb 19 15 = i.a \u2227 (encode i).extractLsb 11 7 = i.d \u2227\n    (if i.op.isImm then (encode i).extractLsb 31 20 = i.imm\n     else (encode i).extractLsb 24 20 = i.b)"
+    },
+    "integerUnit": {
+      "file": "Unit.lean",
+      "line": 86,
+      "statement": "theorem integerUnit (i : Inst) (x y : BitVec 64) :\n    rtl (encode i) x y = (1#1, alu i x y)"
+    },
+    "illegalZero": {
+      "file": "Unit.lean",
+      "line": 98,
+      "statement": "theorem illegalZero (x y : BitVec 64) : (rtl 0 x y).1 = 0"
+    },
+    "signBug": {
+      "file": "Unit.lean",
+      "line": 101,
+      "statement": "theorem signBug :\n    (mutant 0xfff00093 0 0).2 = 4095 \u2227 (rtl 0xfff00093 0 0).2 = 0xffffffffffffffff"
+    },
+    "x0Read": {
+      "file": "Chip.lean",
+      "line": 41,
+      "statement": "theorem x0Read : rX_bits (.Regidx 0) = pure 0"
+    },
+    "x0Write": {
+      "file": "Chip.lean",
+      "line": 42,
+      "statement": "theorem x0Write (x : BitVec 64) : wX_bits (.Regidx 0) x = pure ()"
+    },
+    "retire": {
+      "file": "Chip.lean",
+      "line": 45,
+      "statement": "theorem retire (i : Inst) : commit i = sail i"
+    },
+    "fused": {
+      "file": "Chip.lean",
+      "line": 88,
+      "statement": "theorem fused (pc : BitVec 64) (ram : List Inst) :\n    tick false .execute pc ram ram.length = reference pc ram"
+    },
+    "staged": {
+      "file": "Chip.lean",
+      "line": 94,
+      "statement": "theorem staged (pc : BitVec 64) (ram : List Inst) :\n    tick true .fetch pc ram (ram.length * 2) = reference pc ram"
+    },
+    "chip": {
+      "file": "Chip.lean",
+      "line": 100,
+      "statement": "theorem chip (ram : List Inst) :\n    tick true .fetch 0x80000000 ram (ram.length * 2) =\n    tick false .execute 0x80000000 ram ram.length"
+    }
+  },
+  "inputs": {
+    "Unit.lean": "c0bf5ac9158ba01b8f5491295bb5c98f07fbf2b1d7ad49d3ccd01a9a374be893",
+    "Chip.lean": "1fa7b54cfa08f826e0a02cbd839fad0bce8aef99601e8adfa9bfa213b0d924b3",
+    "Audit.lean": "68ad14ff6bc425eee8447f1a5f612a75f3f01b2c1260f648973e20e6eb05f492",
+    "Tiny.scala": "6963408a8c610ec7807eea942284ed87426f40dcaaa5bfa56c8af418522ec68b",
+    "sim.cpp": "0cc49e0f4e514940e16447007071e84a91215f4cd832303f97a0a90f3997e6dd",
+    "measure.py": "07fa88a8cc97af5d0ad466f589a1d5385101883270e2541a43b72cc632e62574",
+    "extract.py": "9b84fca0d5c2839f5ac456c9a54096d3246efd5139549c92d7805cf95393c044",
+    "transition.py": "c878e6c8dca64dc3edb0713470b9c7cbae73882149e04adb4866cd81917568d5",
+    "check.sh": "529aa7d023ecf7a14f9e9988125bf287b71cf49e5f15ffc9ab3516970ff0e137",
+    "sail_riscv_sim": "d2790effb4bbcf6de8a6061abe4ad86717db40eb834f9a0f0e9a90d51011d150",
+    "model": "42095a1aaaee9cc4db0e63a772d5165588a4d40f25b421b9a4052beb985cfcf8",
+    "saillean": "8b951ce164836570eb025bf19f9b58d296dcb6702388b069c40735dbf62b374d",
+    "SailExec.lean": "1e52f85bd684bcd45b48ebce22cef478907ba93aca168b8d84d652d1cf12b934",
+    "Extracted.lean": "16886ad2e8574a59c10e307f785ed38734f2e0b5689cd3b3544101b5cd5efd57"
+  },
+  "transitions": {
+    "fetch": 105,
+    "fused": 103,
+    "badpc": "counterexample"
+  },
+  "rtl": {
+    "fetch": "9fd091dd5a15e68114e650f465e0c0bca838b5d924d5d3c7cb6f204f2467fd8a",
+    "fused": "1de46c00e10117fde7228202b14ee4177b29f3f764aa570bf9a5c64906528940",
+    "mutant": "3be771c49ed5505a3d5521899764111a4108699ba77a0809edb8c22d8b95898d"
+  },
+  "tests": [
+    {
+      "name": "edges",
+      "elf": "f8e3d18535c5bf4a4daf4bd70b92952edbf35eab68cbed21ef09c9bc5f6d3793",
+      "retired": 22,
+      "sail": "7b7307bf331609216b7b1bf64ee35d1afe4486b3c8f41b0fb6371939c82b519a",
+      "fetch": {
+        "cycles": 44,
+        "trace": "7b7307bf331609216b7b1bf64ee35d1afe4486b3c8f41b0fb6371939c82b519a"
+      },
+      "fused": {
+        "cycles": 22,
+        "trace": "7b7307bf331609216b7b1bf64ee35d1afe4486b3c8f41b0fb6371939c82b519a"
+      },
+      "mutant": {
+        "cycles": 22,
+        "trace": "c77921618301209698c6cad21b5519bd84140661d93ba22251d36f1c4b80881d",
+        "difference": {
+          "order": 0,
+          "cycle": 1,
+          "sail": [
+            "0x80000000",
+            "0xfff00093",
+            "0x1",
+            "0xffffffffffffffff"
+          ],
+          "chip": [
+            "0x80000000",
+            "0xfff00093",
+            "0x1",
+            "0xfff"
+          ]
+        }
+      }
+    },
+    {
+      "name": "chain",
+      "elf": "ee892d5dd998120c2f7c7477944cc67af67200f9b0fbaa18e1113fa4a45d7a7b",
+      "retired": 64,
+      "sail": "18bf5395ec195b9e8d2c11fb2bf17a213e1e1fd0fc492b1ff09381841eb2606e",
+      "fetch": {
+        "cycles": 128,
+        "trace": "18bf5395ec195b9e8d2c11fb2bf17a213e1e1fd0fc492b1ff09381841eb2606e"
+      },
+      "fused": {
+        "cycles": 64,
+        "trace": "18bf5395ec195b9e8d2c11fb2bf17a213e1e1fd0fc492b1ff09381841eb2606e"
+      },
+      "mutant": {
+        "cycles": 64,
+        "trace": "18bf5395ec195b9e8d2c11fb2bf17a213e1e1fd0fc492b1ff09381841eb2606e"
+      }
+    },
+    {
+      "name": "heldout",
+      "elf": "1b156bd8fc9d06d0ede1338f87e3c94265766cd07b6e3e82078b8024b89c91dd",
+      "retired": 256,
+      "sail": "1ab0fa9b1e62cdc3d23479b9b9fde93cbbe5a229593c0fb1061dfea30bd4caa6",
+      "fetch": {
+        "cycles": 512,
+        "trace": "1ab0fa9b1e62cdc3d23479b9b9fde93cbbe5a229593c0fb1061dfea30bd4caa6"
+      },
+      "fused": {
+        "cycles": 256,
+        "trace": "1ab0fa9b1e62cdc3d23479b9b9fde93cbbe5a229593c0fb1061dfea30bd4caa6"
+      },
+      "mutant": {
+        "cycles": 256,
+        "trace": "bc92c06aa70eb6157edf5c20422168f5437468e8daae4db8c3dadeb6a72e534a",
+        "difference": {
+          "order": 0,
+          "cycle": 1,
+          "sail": [
+            "0x80000000",
+            "0xb9000093",
+            "0x1",
+            "0xfffffffffffffb90"
+          ],
+          "chip": [
+            "0x80000000",
+            "0xb9000093",
+            "0x1",
+            "0xb90"
+          ]
+        }
+      }
+    }
+  ],
+  "tools": {
+    "Lean": "4.29.0",
+    "Sail": "0.17.1",
+    "Chisel": "6.7.0",
+    "firtool": "1.62.1",
+    "Verilator": "5.054",
+    "Yosys": "0.72",
+    "Z3": "5.3.3"
+  },
+  "model": "51c635c460125ac87955d061fcd902ce03b8011f",
+  "runtime": "079463134b9c50450b8393e1566a09fc492a34d9"
+}
