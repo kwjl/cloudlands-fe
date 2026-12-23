@@ -8,6 +8,8 @@
   import example from './example.json';
   import { maxBytes, parseImport, runSchema, type Run, type Receipt } from './run';
   import Cycles from './Cycles.svelte';
+  import Factory from './Factory.svelte';
+  import type { Runner } from './factory';
   import Session from './Session.svelte';
   import './workbench.css';
 
@@ -15,12 +17,18 @@
     workspace,
     start = -1,
     showCycles = false,
+    showFactory = false,
+    runner,
+    team,
     save,
     openFile,
   }: {
     workspace?: string;
     start?: number;
     showCycles?: boolean;
+    showFactory?: boolean;
+    runner?: Runner;
+    team?: (text: string) => Promise<boolean>;
     save?: (packet: string) => Promise<boolean>;
     openFile?: (file: string, line: number) => void;
   } = $props();
@@ -28,6 +36,7 @@
   const uid = $props.id();
   const sample = runSchema.parse(example);
   let run = $state.raw<Run | undefined>(initial >= 0 ? sample : undefined);
+  let factory = $state(untrack(() => showFactory));
   let cycles = $state(untrack(() => showCycles));
   let index = $state(Math.max(0, initial));
   let receipt = $state.raw<Receipt>();
@@ -36,6 +45,7 @@
   let files = $state<FileList>();
   let loading = $state(false);
   function load(data?: Run, selected = 0) {
+    factory = false;
     cycles = false;
     run = data;
     index = selected;
@@ -58,6 +68,7 @@
       }
       if ('cycles' in result) {
         error = '';
+        factory = false;
         cycles = true;
       } else if ('receipt' in result) {
         load();
@@ -83,16 +94,31 @@
       <Button
         size="sm"
         variant="outline"
+        active={factory}
+        aria-pressed={factory}
+        onclick={() => {
+          factory = !factory;
+          cycles = false;
+          error = '';
+        }}>{m.riscv_factory()}</Button
+      >
+      <Button
+        size="sm"
+        variant="outline"
         active={cycles}
         aria-pressed={cycles}
         onclick={() => {
+          factory = false;
           cycles = !cycles;
           error = '';
         }}>Lean 4 · Sail · RSI</Button
       >
-      {#if !cycles && run?.synthetic}<span class="rv-tag text-warning-ink">{m.riscv_example()}</span
+      {#if !cycles && !factory && run?.synthetic}<span class="rv-tag text-warning-ink"
+          >{m.riscv_example()}</span
         >
-      {:else if !cycles && (run || receipt)}<span class="rv-tag">{m.riscv_imported()}</span>{/if}
+      {:else if !cycles && !factory && (run || receipt)}<span class="rv-tag"
+          >{m.riscv_imported()}</span
+        >{/if}
       <FileInput
         id={uid}
         bind:this={picker}
@@ -104,16 +130,19 @@
       <Button size="sm" variant="outline" {loading} onclick={() => picker.openPicker()}>
         <Fa icon={faArrowUpFromBracket} />{m.riscv_import()}
       </Button>
-      {#if !cycles && (run || receipt)}<Button size="sm" variant="ghost" onclick={() => load()}
-          >{m.riscv_clear()}</Button
+      {#if !cycles && !factory && (run || receipt)}<Button
+          size="sm"
+          variant="ghost"
+          onclick={() => load()}>{m.riscv_clear()}</Button
         >{/if}
     </div>
   </header>
   {#if error}<p class="rv-alert" role="alert">
       {error === 'replay' ? m.riscv_cycleFrozen() : m.riscv_invalid() + ' · ' + error}
     </p>{/if}
+  <div hidden={!factory}><Factory {runner} {openFile} {team} /></div>
   {#if cycles}<Cycles {save} {openFile} />{/if}
-  <div hidden={cycles} class="min-h-0">
+  <div hidden={cycles || factory} class="min-h-0">
     {#if run}
       <div class="rv-bar bg-surface-1">
         <div class="rv-row">
@@ -138,7 +167,7 @@
             baseline={run.variants[0]}
             revision={run.revision}
             example={run.synthetic}
-            active={!cycles && index === i}
+            active={!cycles && !factory && index === i}
             {save}
             {openFile}
           />
@@ -156,7 +185,8 @@
         <Fa icon={faCube} size="2x" class="text-primary-ink" />
         <h2>{m.riscv_empty()}</h2>
         <p>{m.riscv_format()}</p>
-        <Button variant="primary" onclick={() => load(sample, 1)}>{m.riscv_load()}</Button>
+        <Button variant="primary" onclick={() => (factory = true)}>{m.riscv_create()}</Button>
+        <Button variant="outline" onclick={() => load(sample, 1)}>{m.riscv_load()}</Button>
       </div>
     {/if}
   </div>

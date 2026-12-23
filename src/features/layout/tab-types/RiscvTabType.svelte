@@ -6,6 +6,7 @@
   import { createNotePersistRequested } from '$store/renderer/slices/workspace-notes/workspace-notes-slice';
   import { NoteVisibility } from '$shared/types';
   import { m } from '$shared/paraglide/messages.js';
+  import { factoryRunner } from '$features/riscv/factory-transport';
   import Workbench from '$features/riscv/Workbench.svelte';
   import type { TabTypeComponentProps } from './registry';
 
@@ -26,13 +27,13 @@
       }),
     );
   }
-  async function save(packet: string) {
+  async function save(packet: string, tasks = false) {
     const target = workspaceId;
     const title = m.riscv_handoff();
     const noteId = await store.dispatch(
       createNotePersistRequested(target, {
         title,
-        content: '```json\n' + packet + '\n```',
+        content: tasks ? packet : '```json\n' + packet + '\n```',
         visibility: NoteVisibility.Private,
         tags: ['riscv'],
       }),
@@ -54,6 +55,12 @@
 
 {#if $workspace?.id === workspaceId}
   {#key workspaceId}
-    <Workbench workspace={$workspace.title} {save} {openFile} />
+    <Workbench
+      workspace={$workspace.title}
+      runner={factoryRunner(workspaceId)}
+      team={(content) => save(content, true)}
+      {save}
+      {openFile}
+    />
   {/key}
 {/if}
