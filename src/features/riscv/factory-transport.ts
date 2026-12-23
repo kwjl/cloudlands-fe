@@ -36,8 +36,8 @@ export function factoryRunner(workspaceId: string): Runner {
     start: (design, id) =>
       launch('TinyChip · ' + design.name + ' · ' + id.slice(0, 8), command(design, id)),
     layout: (result, attempt) => readLayout(read, result, attempt),
-    route: (id, attempt, repairLoads) =>
-      launch('OpenROAD · ' + id.slice(0, 8), layoutCommand(id, attempt, repairLoads)),
+    route: (id, attempt, repair) =>
+      launch('OpenROAD · ' + id.slice(0, 8), layoutCommand(id, attempt, repair)),
     status: (id) => appClient.scripts.status(workspaceId, id),
     log: (id) => appClient.scripts.output(workspaceId, id, 10),
     stop(id) {

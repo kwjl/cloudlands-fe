@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { Layout } from './layout';
+import type { Layout, LayoutRepair } from './layout';
 import { study } from './replay';
 import { parseWaves, signals } from './waves';
 
@@ -322,7 +322,7 @@ export type Result = Awaited<ReturnType<typeof readRun>>;
 export interface Runner {
   start: (design: Design, id: string) => Promise<string>;
   layout?: (result: Result, attempt?: string) => Promise<Layout>;
-  route?: (id: string, attempt: string, repairLoads?: boolean) => Promise<string>;
+  route?: (id: string, attempt: string, repair?: LayoutRepair) => Promise<string>;
   status: (
     script: string,
   ) => Promise<{ status: string; runId?: string; exitCode?: number | null; error?: string } | null>;
@@ -345,7 +345,13 @@ export function tasks(r: Result, layout?: Layout) {
         `KLayout (${layout.gds.drc.violations})`,
         ...layout.findings.map(({ name, count }) => `${name} (${count})`),
       ].join(', ') +
-      ' against the raw reports. This is research evidence only.'
+      ' against the raw reports. This is research evidence only.' +
+      (layout.feedback
+        ? ' Compare the changes with layout/' +
+          layout.feedback.attempt +
+          '/electrical.rpt and the new routed netlist. ' +
+          layout.feedback.changes.join(', ')
+        : '')
     : '';
   const work = [
     [

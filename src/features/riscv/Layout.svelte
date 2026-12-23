@@ -4,7 +4,7 @@
   import CopyButton from '$lib/components/ui/CopyButton.svelte';
   import { formatInteger } from '$lib/i18n/format';
   import { m } from '$shared/paraglide/messages.js';
-  import { layoutCommand, type Layout } from './layout';
+  import { layoutCommand, type Layout, type LayoutRepair } from './layout';
   import type { Result, Runner } from './factory';
 
   let {
@@ -33,7 +33,7 @@
     gone = true;
   });
 
-  async function run(restore = false, repairLoads = false) {
+  async function run(restore = false, repair: LayoutRepair = false) {
     if (busy || !runner.route || !runner.layout || (!restore && stale)) return;
     busy = true;
     stopping = false;
@@ -45,7 +45,7 @@
         if (!gone) data = latest;
         return;
       }
-      script = await runner.route(result.run, attempt, repairLoads);
+      script = await runner.route(result.run, attempt, repair);
       let id: string | undefined;
       let missing = 0;
       while (!gone) {
@@ -66,7 +66,9 @@
             }
             const receipt = await runner.layout(result, attempt);
             if (
-              receipt.repairLoads !== repairLoads ||
+              receipt.repairLoads !== Boolean(repair) ||
+              receipt.feedback?.attempt !==
+                (typeof repair === 'object' ? repair.from : undefined) ||
               (await runner.status(script))?.runId !== id ||
               state.exitCode !== (receipt.status === 'complete' ? 0 : 1)
             )
@@ -119,11 +121,12 @@
       >
       <Button variant="ghost" size="sm" onclick={() => run(true)}>{m.riscv_openLayout()}</Button>
       <CopyButton text={cmd} />
-      {#if data && !data.repairLoads && (!data.electricalClean || Object.keys(data.gds.drc.rules).some( (rule) => rule.endsWith('_ANTENNA') ))}
-        <Button variant="outline" size="sm" disabled={stale} onclick={() => run(false, true)}
+      {#if data && !data.feedback && (!data.electricalClean || (!data.repairLoads && Object.keys(data.gds.drc.rules).some( (rule) => rule.endsWith('_ANTENNA') )))}
+        {@const repair = data.repairLoads ? { from: data.attempt } : true}
+        <Button variant="outline" size="sm" disabled={stale} onclick={() => run(false, repair)}
           >{m.riscv_repairLoads()}</Button
         >
-        <CopyButton text={layoutCommand(result.run, attempt, true)} />
+        <CopyButton text={layoutCommand(result.run, attempt, repair)} />
       {/if}
     {/if}
   </div>
@@ -131,7 +134,23 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if data}
     {@const peak = Math.max(1, ...data.density)}
-    {#if data.repairLoads}<small>OpenROAD · --repair-loads</small>{/if}
+    {#if data.feedback}
+      <details>
+        <summary>OpenROAD · --repair-from {data.feedback.attempt.slice(0, 8)}</summary>
+        {#each data.feedback.changes as change}
+          {@const parts = change.split(' ')}
+          <div class="rv-split">
+            <code>{parts[0]}</code>
+            <code
+              >{parts[1]} {parts[2].startsWith('+') ? '+' : '→'} {parts[2].replace(/^\+/, '')}</code
+            >
+          </div>
+        {/each}
+        <pre class="rv-code max-h-80 overflow-auto">{data.previousElectrical}</pre>
+      </details>
+    {:else if data.repairLoads}
+      <small>OpenROAD · --repair-loads</small>
+    {/if}
     <div class="rv-grid">
       <div class="rv-stack">
         <div class="rv-split">

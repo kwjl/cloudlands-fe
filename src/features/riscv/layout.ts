@@ -5,13 +5,21 @@ import { parseWaves, signals } from './waves';
 const identifier = z.string().regex(/^[0-9a-f]{32}$/);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 
-export function layoutCommand(run: string, attempt: string, repairLoads = false) {
+export type LayoutRepair = boolean | { from: string };
+
+export function layoutCommand(run: string, attempt: string, repair: LayoutRepair = false) {
+  const flags =
+    typeof repair === 'object'
+      ? ' --repair-from ' + identifier.parse(repair.from)
+      : repair
+        ? ' --repair-loads'
+        : '';
   return (
     'python3 -B scripts/riscv/route.py ' +
     pathFor(run) +
     ' --attempt ' +
     identifier.parse(attempt) +
-    (repairLoads ? ' --repair-loads' : '')
+    flags
   );
 }
 
@@ -37,6 +45,13 @@ const receipt = z.object({
   constraintsClean: z.boolean(),
   electricalClean: z.boolean(),
   repairLoads: z.boolean().default(false),
+  feedback: z
+    .object({
+      attempt: identifier,
+      sourceSha256: digest,
+      changes: z.array(z.string().regex(/^[A-Za-z0-9_]+\/(Z|Q) [A-Z0-9_]+ \+?[A-Z0-9_]+$/)).min(1),
+    })
+    .optional(),
   stages: z.array(z.string()),
   files: z.record(z.string(), digest),
   replay: z.object({ netlistSha256: digest, gateHashes: z.record(z.string(), digest) }),
@@ -111,6 +126,43 @@ export async function readLayout(read: Read, r: Result, attempt?: string) {
     load('electrical.rpt'),
   ]);
   const timing = log.split('TinyChip stage timing\n');
+  const changes = [...log.matchAll(/^TinyChip change (.+)$/gm)].map((row) => row[1]);
+  const feedback = data.feedback;
+  if (changes.join('\n') !== (feedback?.changes ?? []).join('\n')) throw Error('route.log');
+  let previousElectrical = '';
+  if (feedback) {
+    const source = root + feedback.attempt + '/';
+    const raw = await read(source + 'status.json');
+    const prior = receipt.parse(JSON.parse(raw));
+    if (
+      !data.repairLoads ||
+      feedback.attempt === id ||
+      (await hash(raw)) !== feedback.sourceSha256 ||
+      prior.attempt !== feedback.attempt ||
+      prior.run !== data.run ||
+      prior.schedule !== data.schedule ||
+      prior.netlistSha256 !== data.netlistSha256 ||
+      prior.rtlSha256 !== data.rtlSha256 ||
+      prior.status !== 'violations' ||
+      prior.electricalClean ||
+      !prior.repairLoads ||
+      prior.feedback
+    )
+      throw Error('layout/status.json');
+    previousElectrical = await read(source + 'electrical.rpt');
+    const pins = new Set(
+      previousElectrical
+        .split('\n')
+        .filter((line) => line.trim().endsWith('(VIOLATED)'))
+        .map((line) => line.trim().split(/\s+/)[0]),
+    );
+    if (
+      (await hash(previousElectrical)) !== prior.files['electrical.rpt'] ||
+      changes.length !== pins.size ||
+      !changes.every((change) => pins.delete(change.split(' ')[0]))
+    )
+      throw Error('electrical.rpt');
+  }
   function metric(text: string, prefix: string) {
     const lines = text.split('\n').filter((line) => line.startsWith(prefix + ' '));
     const value = lines[0]?.slice(prefix.length).trim();
@@ -168,6 +220,7 @@ export async function readLayout(read: Read, r: Result, attempt?: string) {
     hold,
     constraints,
     electrical,
+    previousElectrical,
     findings: electricalFindings(electrical),
     mapped,
   };
