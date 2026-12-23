@@ -22,13 +22,27 @@
     waveView,
   } from './waves';
 
-  let { text, focus, vcd }: { text: string; focus?: number; vcd?: string } = $props();
-  const parsed = $derived(parseWaves(text, vcd));
+  let {
+    text,
+    focus,
+    vcd,
+    mapped,
+  }: {
+    text: string;
+    focus?: number;
+    vcd?: string;
+    mapped?: string;
+  } = $props();
+  let showGates = $state(false);
+  const gateTrace = $derived(showGates ? mapped : undefined);
+  const rtl = $derived(parseWaves(text, vcd));
+  const parsed = $derived(gateTrace ? parseWaves(gateTrace) : rtl);
   const samples = $derived(parsed ?? []);
-  const pins = $derived(vcd ? [...signals, ...issueSignals] : signals);
+  const pins = $derived(vcd && !gateTrace ? [...signals, ...issueSignals] : signals);
   const bypass = $derived(samples.findIndex((sample) => sample.issueBypass) + 1);
-  const mismatch = $derived(focus && samples[focus - 1] ? focus : undefined);
-  let view = $derived(waveView(samples.length, mismatch ?? 1));
+  const mismatch = $derived(focus && rtl?.[focus - 1] ? focus : undefined);
+  // The two captures share a cycle axis. Reset it only when the RTL input changes.
+  let view = $derived(waveView(rtl?.length ?? 0, mismatch ?? 1));
   const { cycle, first, count } = $derived(view);
   const at = $derived(samples[cycle - 1]);
   const previous = $derived(stepEvent(samples, cycle, -1));
@@ -75,6 +89,24 @@
 <section class="rv-card rv-stack waves" aria-label={m.riscv_waves()}>
   <header class="rv-split">
     <h3>{m.riscv_waves()}</h3>
+    {#if mapped}
+      <div class="rv-row">
+        <Button
+          size="sm"
+          variant="outline"
+          active={!showGates}
+          aria-pressed={!showGates}
+          onclick={() => (showGates = false)}>TinyChip.sv</Button
+        >
+        <Button
+          size="sm"
+          variant="outline"
+          active={showGates}
+          aria-pressed={showGates}
+          onclick={() => (showGates = true)}>TinyChip.mapped.v</Button
+        >
+      </div>
+    {/if}
     {#if at}
       <div class="rv-row">
         {#if bypass}

@@ -358,7 +358,7 @@
           {:else}<Button variant="primary" onclick={() => launch()}
               ><Fa icon={faPlay} />{m.riscv_build()}</Button
             >
-            {#if !defect && !['metasim', 'all'].includes(flow)}
+            {#if !defect}
               <Button variant="outline" onclick={() => launch(false, true)}
                 >{m.riscv_compareCores()}</Button
               >
@@ -473,6 +473,7 @@
     {/if}
     {#if r.samples}{#key r.run}<Waves
           text={r.samples}
+          mapped={r.mapped}
           vcd={r.vcd}
           focus={r.diff?.cycle}
         />{/key}{/if}

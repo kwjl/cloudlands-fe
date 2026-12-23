@@ -111,6 +111,55 @@ it('binds the waveform and four private reviewer tasks to a single run', async (
   await expect(readRun(read, id)).rejects.toThrow('TinyChip.sv');
 });
 
+it('requires matching Hammer statistics and a complete gate replay for a physical result', async () => {
+  const { read, data, result, packet } = report();
+  packet.flow = result.flow = 'physical';
+  result.stages = [...stagesFor('physical'), 'prepared'];
+  for (const file of ['spike.json', 'Proof.lean', 'lean.json', 'diplomacy.json']) {
+    data[file] = file;
+    packet.files[file] = sha(file);
+    result.files.push(file);
+  }
+  const status = 'physical/status.json';
+  const directory = 'physical/attempt-test';
+  const stats = directory + '-stats.json';
+  const trace = directory + '-mapped.txt';
+  result.files.push(status, stats, trace);
+  data[stats] = JSON.stringify({ modules: { '\\TinyChip': { num_cells: 13, area: 28 } } });
+  // Gate-level idle data is allowed to differ.
+  data[trace] = samples.replace('0000000000000000 0 0', '0000000000000001 0 0');
+  const receipt = {
+    schema: 'intent.riscv.physical.v1',
+    status: 'estimated',
+    signoff: false,
+    directory,
+    cells: 13,
+    cellArea: 28,
+    periodNs: 10,
+    corner: 'TT',
+    rtlSha256: packet.files['TinyChip.sv'],
+    gateHashes: { 'samples.txt': sha(samples), 'mapped.txt': sha(data[trace]) },
+    stages: [
+      { name: 'hammer', status: 'passed', reason: '' },
+      { name: 'synthesis', status: 'passed', reason: '', report: stats },
+      { name: 'gates', status: 'passed', reason: '', report: trace },
+    ],
+  };
+  data[status] = JSON.stringify(receipt);
+  expect((await readRun(read, id)).mapped).toBe(data[trace]);
+  data[status] = JSON.stringify({ ...receipt, cellArea: 20 });
+  await expect(readRun(read, id)).rejects.toThrow('status.json');
+  data[status] = JSON.stringify({ ...receipt, stages: receipt.stages.slice(0, 2) });
+  await expect(readRun(read, id)).rejects.toThrow('status.json');
+  data[status] = JSON.stringify(receipt);
+  data[trace] = samples;
+  await expect(readRun(read, id)).rejects.toThrow('mapped.txt');
+  data[trace] = samples.replace('ffffffffffffffff', '0000000000000fff');
+  receipt.gateHashes['mapped.txt'] = sha(data[trace]);
+  data[status] = JSON.stringify(receipt);
+  await expect(readRun(read, id)).rejects.toThrow('mapped.txt');
+});
+
 it('rejects an altered configuration, completion, directory, cycle or proof credit', async () => {
   const { read, result, packet } = report();
   await expect(readRun(read, id, { ...design, defect: true })).rejects.toThrow();

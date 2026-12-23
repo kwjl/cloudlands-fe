@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { study } from './replay';
-import { parseWaves } from './waves';
+import { parseWaves, signals } from './waves';
 
 export const ops = [
   'ADD',
@@ -95,6 +95,8 @@ const mapping = z.object({
   schema: z.literal('intent.riscv.physical.v1'),
   status: z.enum(['estimated', 'failed', 'blocked']),
   signoff: z.literal(false),
+  directory: z.string().regex(/^physical\/attempt-[a-zA-Z0-9_-]+$/),
+  gateHashes: z.object({ 'samples.txt': fingerprint, 'mapped.txt': fingerprint }).optional(),
   rtlSha256: fingerprint.nullable(),
   cells: z.number().int().positive().optional(),
   cellArea: z.number().positive().optional(),
@@ -105,6 +107,7 @@ const mapping = z.object({
       z.object({
         name: z.string(),
         reason: z.string(),
+        report: z.string().optional(),
         status: z.enum(['passed', 'failed', 'blocked']),
       }),
     )
@@ -135,6 +138,48 @@ export type Read = (file: string) => Promise<string>;
 async function fingerprintOf(data: ArrayBuffer) {
   const bytes = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Reload the reports for this exact Hammer attempt before crediting its area or gate replay.
+// Like physical.py, ignore unspecified payloads only when both traces are idle.
+async function readGates(
+  read: Read,
+  base: string,
+  files: string[],
+  physical: z.infer<typeof mapping>,
+  samples: string,
+  rtl: NonNullable<ReturnType<typeof parseWaves>>,
+) {
+  const report = (name: string, suffix: string) => {
+    const path = physical.directory + '-' + suffix;
+    const stage = physical.stages.find((s) => s.name === name);
+    if (!files.includes(path) || stage?.status !== 'passed' || stage.report !== path)
+      throw Error('physical/status.json');
+    return read(base + path);
+  };
+  const [mapped, stats] = await Promise.all([
+    report('gates', 'mapped.txt'),
+    report('synthesis', 'stats.json'),
+  ]);
+  const top = JSON.parse(stats)?.modules?.['\\TinyChip'];
+  if (top?.num_cells !== physical.cells || top?.area !== physical.cellArea)
+    throw Error('physical/status.json');
+  const gates = parseWaves(mapped);
+  const hashes = physical.gateHashes;
+  if (
+    !hashes ||
+    (await fingerprintOf(new TextEncoder().encode(samples).buffer)) !== hashes['samples.txt'] ||
+    (await fingerprintOf(new TextEncoder().encode(mapped).buffer)) !== hashes['mapped.txt'] ||
+    !gates ||
+    gates.length !== rtl.length ||
+    rtl.some((row, i) => {
+      const gate = gates[i];
+      if (!row.retire && !row.fault && !gate.retire && !gate.fault) return false;
+      return signals.some((pin) => row[pin] !== gate[pin]);
+    })
+  )
+    throw Error('mapped.txt');
+  return mapped;
 }
 
 // Same little-endian QIBQ layout as measure.trace_id. Preserve 64-bit data.
@@ -193,11 +238,13 @@ export async function readRun(read: Read, id: string, expected?: Design) {
       !physical.cells ||
       !physical.cellArea ||
       !physical.rtlSha256 ||
-      !['hammer', 'synthesis'].every((name) =>
-        physical.stages.some((s) => s.name === name && s.status === 'passed'),
-      ))
+      !physical.stages.some((s) => s.name === 'hammer' && s.status === 'passed'))
   )
     throw Error('physical/status.json');
+  const mapped =
+    physical?.status === 'estimated' && !r.error
+      ? await readGates(read, base, r.files, physical, samples, rows)
+      : undefined;
   if (bundle) {
     const words = r.program === 'custom' ? r.code.split(',') : undefined;
     const expectedCount =
@@ -267,7 +314,7 @@ export async function readRun(read: Read, id: string, expected?: Design) {
       throw Error(manifest);
   }
   if (!r.error && (!bundle || r.stages.at(-1) !== 'prepared')) throw Error('result.json');
-  return { ...r, diff, samples, vcd, bundle, physical, base };
+  return { ...r, diff, samples, vcd, bundle, physical, mapped, base };
 }
 export type Result = Awaited<ReturnType<typeof readRun>>;
 export interface Runner {
