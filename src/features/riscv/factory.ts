@@ -346,12 +346,16 @@ export function tasks(r: Result, layout?: Layout) {
         ...layout.findings.map(({ name, count }) => `${name} (${count})`),
       ].join(', ') +
       ' against the raw reports. This is research evidence only.' +
-      (layout.feedback
-        ? ' Compare the changes with layout/' +
-          layout.feedback.attempt +
-          '/electrical.rpt and the new routed netlist. ' +
-          layout.feedback.changes.join(', ')
-        : '')
+      layout.repairs
+        .map(
+          (step) =>
+            ' Compare the changes with layout/' +
+            step.attempt +
+            '/electrical.rpt and the new routed netlist. ' +
+            step.changes.join(', ') +
+            '.',
+        )
+        .join('')
     : '';
   const work = [
     [

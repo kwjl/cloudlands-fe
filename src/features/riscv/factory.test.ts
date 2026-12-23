@@ -435,17 +435,17 @@ it('ties a routed layout to one design, mapped netlist, attempt and repeatable z
     sourceSha256: sha(data[priorRoot + 'status.json']),
     changes: ['_48770_/Z CLKBUF_X1 CLKBUF_X2', '_76631_/ZN NAND2_X1 NAND2_X2'],
   };
-  const recordChanges = (changes: string[]) => {
+  const recordChanges = (changes: string[], source = feedback) => {
     data[root + 'route.log'] =
       changes.map((edit) => 'TinyChip change ' + edit + '\n').join('') + original;
     report.files['route.log'] = sha(data[root + 'route.log']);
-    change({ repairLoads: true, feedback: { ...feedback, changes } });
+    change({ repairLoads: true, feedback: { ...source, changes } });
   };
   recordChanges([feedback.changes[0], '_76631_/ZN NAND2_X1 NOR2_X2']);
   await expect(readLayout(read, run)).rejects.toThrow();
   recordChanges(feedback.changes);
   const repaired = await readLayout(read, run);
-  expect(repaired.previousElectrical).toBe(electrical);
+  expect(repaired.repairs).toEqual([{ attempt: prior, changes: feedback.changes, electrical }]);
   expect(tasks(run, repaired)).toContain(priorRoot + 'electrical.rpt');
   await fireEvent.click(screen.getByText(m.riscv_openLayout()));
   expect(await screen.findByText(/--repair-from/)).toBeTruthy();
@@ -461,6 +461,60 @@ it('ties a routed layout to one design, mapped netlist, attempt and repeatable z
     feedback: { ...feedback, changes: ['_48770_/Z CLKBUF_X1 CLKBUF_X3', feedback.changes[1]] },
   });
   await expect(readLayout(read, run)).rejects.toThrow();
+
+  const intermediate = 'e'.repeat(32);
+  const intermediateRoot = 'layout/' + intermediate + '/';
+  const overload =
+    'max capacitance\n_77116_/Z 60.73 78.95 -18.22 (VIOLATED)\n_84835_/Z 60.65 71.16 -10.51 (VIOLATED)\n';
+  for (const [path, text] of Object.entries(data)) {
+    if (path.startsWith(root)) data[intermediateRoot + path.slice(root.length)] = text;
+  }
+  data[intermediateRoot + 'electrical.rpt'] = overload;
+  data[intermediateRoot + 'status.json'] = JSON.stringify({
+    ...report,
+    attempt: intermediate,
+    status: 'violations',
+    repairLoads: true,
+    feedback,
+    electricalClean: false,
+    files: { ...report.files, 'electrical.rpt': sha(overload) },
+  });
+  data['layout/latest'] = intermediate;
+  await fireEvent.click(screen.getByText(m.riscv_openLayout()));
+  await fireEvent.click(await screen.findByText(m.riscv_repairLoads()));
+  await waitFor(() =>
+    expect(route).toHaveBeenLastCalledWith(id, expect.stringMatching(/^[0-9a-f]{32}$/), {
+      from: intermediate,
+    }),
+  );
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+
+  data['layout/latest'] = attempt;
+  const extra = ['_77116_/Z CLKBUF_X1 CLKBUF_X2', '_84835_/Z BUF_X1 BUF_X2'];
+  const next = {
+    attempt: intermediate,
+    sourceSha256: sha(data[intermediateRoot + 'status.json']),
+    changes: [...feedback.changes, ...extra],
+  };
+  recordChanges(next.changes, next);
+  const final = await readLayout(read, run);
+  expect(final.repairs).toEqual([
+    { attempt: intermediate, changes: extra, electrical: overload },
+    ...repaired.repairs,
+  ]);
+  expect(tasks(run, final)).toContain(intermediateRoot + 'electrical.rpt');
+  expect(tasks(run, final)).toContain(priorRoot + 'electrical.rpt');
+  await fireEvent.click(screen.getByText(m.riscv_openLayout()));
+  expect(await screen.findAllByText(/--repair-from/)).toHaveLength(2);
+  expect(screen.queryByText(m.riscv_repairLoads())).toBeNull();
+  data[priorRoot + 'electrical.rpt'] = '';
+  await expect(readLayout(read, run)).rejects.toThrow('electrical.rpt');
+  data[priorRoot + 'electrical.rpt'] = electrical;
+  recordChanges(extra, next);
+  await expect(readLayout(read, run)).rejects.toThrow('layout/status.json');
+  recordChanges([...next.changes, extra[0]], next);
+  await expect(readLayout(read, run)).rejects.toThrow('route.log');
+
   data[root + 'route.log'] = original;
   report.files['route.log'] = sha(original);
   const changed = samples.replace('ffffffffffffffff', '0000000000000fff');

@@ -92,12 +92,70 @@ export function electricalFindings(report: string) {
   return Array.from(counts, ([name, count]) => ({ name, count }));
 }
 
+const hash = (s: string) => fingerprintOf(new TextEncoder().encode(s).buffer);
+
+async function repairHistory(read: Read, root: string, data: z.infer<typeof receipt>, log: string) {
+  const changes = [...log.matchAll(/^TinyChip change (.+)$/gm)].map((row) => row[1]);
+  if (
+    changes.join('\n') !== (data.feedback?.changes ?? []).join('\n') ||
+    new Set(changes).size !== changes.length
+  )
+    throw Error('route.log');
+
+  const repairs: { attempt: string; changes: string[]; electrical: string }[] = [];
+  const seen = new Set([data.attempt]);
+  let feedback = data.feedback;
+  while (feedback) {
+    const { attempt, sourceSha256, changes } = feedback;
+    if (!data.repairLoads || seen.has(attempt)) throw Error('layout/status.json');
+    seen.add(attempt);
+    const source = root + attempt + '/';
+    const raw = await read(source + 'status.json');
+    const prior = receipt.parse(JSON.parse(raw));
+    if (
+      (await hash(raw)) !== sourceSha256 ||
+      prior.attempt !== attempt ||
+      prior.run !== data.run ||
+      prior.schedule !== data.schedule ||
+      prior.netlistSha256 !== data.netlistSha256 ||
+      prior.rtlSha256 !== data.rtlSha256 ||
+      prior.hammerSha256 !== data.hammerSha256 ||
+      prior.manifestSha256 !== data.manifestSha256 ||
+      prior.status !== 'violations' ||
+      prior.electricalClean ||
+      !prior.repairLoads
+    )
+      throw Error('layout/status.json');
+
+    // Only the newly appended edits should correspond to this report's failing pins.
+    const prefix = prior.feedback?.changes ?? [];
+    if (!prefix.every((edit, i) => changes[i] === edit)) throw Error('layout/status.json');
+    const added = changes.slice(prefix.length);
+    const electrical = await read(source + 'electrical.rpt');
+    const pins = new Set(
+      electrical
+        .split('\n')
+        .filter((line) => line.trim().endsWith('(VIOLATED)'))
+        .map((line) => line.trim().split(/\s+/)[0]),
+    );
+    if (
+      (await hash(electrical)) !== prior.files['electrical.rpt'] ||
+      !pins.size ||
+      added.length !== pins.size ||
+      !added.every((change) => pins.delete(change.split(' ')[0]))
+    )
+      throw Error('electrical.rpt');
+    repairs.push({ attempt, changes: added, electrical });
+    feedback = prior.feedback;
+  }
+  return repairs;
+}
+
 export async function readLayout(read: Read, r: Result, attempt?: string) {
   const root = pathFor(r.run) + 'layout/';
   const id = identifier.parse(attempt ?? (await read(root + 'latest')).trim());
   const base = root + id + '/';
   const data = receipt.parse(JSON.parse(await read(base + 'status.json')));
-  const hash = (s: string) => fingerprintOf(new TextEncoder().encode(s).buffer);
   const load = async (file: string, expected = data.files[file]) => {
     const text = await read(base + file);
     if ((await hash(text)) !== expected) throw Error(file);
@@ -129,43 +187,7 @@ export async function readLayout(read: Read, r: Result, attempt?: string) {
     load('electrical.rpt'),
   ]);
   const timing = log.split('TinyChip stage timing\n');
-  const changes = [...log.matchAll(/^TinyChip change (.+)$/gm)].map((row) => row[1]);
-  const feedback = data.feedback;
-  if (changes.join('\n') !== (feedback?.changes ?? []).join('\n')) throw Error('route.log');
-  let previousElectrical = '';
-  if (feedback) {
-    const source = root + feedback.attempt + '/';
-    const raw = await read(source + 'status.json');
-    const prior = receipt.parse(JSON.parse(raw));
-    if (
-      !data.repairLoads ||
-      feedback.attempt === id ||
-      (await hash(raw)) !== feedback.sourceSha256 ||
-      prior.attempt !== feedback.attempt ||
-      prior.run !== data.run ||
-      prior.schedule !== data.schedule ||
-      prior.netlistSha256 !== data.netlistSha256 ||
-      prior.rtlSha256 !== data.rtlSha256 ||
-      prior.status !== 'violations' ||
-      prior.electricalClean ||
-      !prior.repairLoads ||
-      prior.feedback
-    )
-      throw Error('layout/status.json');
-    previousElectrical = await read(source + 'electrical.rpt');
-    const pins = new Set(
-      previousElectrical
-        .split('\n')
-        .filter((line) => line.trim().endsWith('(VIOLATED)'))
-        .map((line) => line.trim().split(/\s+/)[0]),
-    );
-    if (
-      (await hash(previousElectrical)) !== prior.files['electrical.rpt'] ||
-      changes.length !== pins.size ||
-      !changes.every((change) => pins.delete(change.split(' ')[0]))
-    )
-      throw Error('electrical.rpt');
-  }
+  const repairs = await repairHistory(read, root, data, log);
   function metric(text: string, prefix: string) {
     const lines = text.split('\n').filter((line) => line.startsWith(prefix + ' '));
     const value = lines[0]?.slice(prefix.length).trim();
@@ -223,7 +245,7 @@ export async function readLayout(read: Read, r: Result, attempt?: string) {
     hold,
     constraints,
     electrical,
-    previousElectrical,
+    repairs,
     findings: electricalFindings(electrical),
     mapped,
   };

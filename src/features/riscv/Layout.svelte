@@ -121,7 +121,7 @@
       >
       <Button variant="ghost" size="sm" onclick={() => run(true)}>{m.riscv_openLayout()}</Button>
       <CopyButton text={cmd} />
-      {#if data && !data.feedback && (!data.electricalClean || (!data.repairLoads && Object.keys(data.gds.drc.rules).some( (rule) => rule.endsWith('_ANTENNA') )))}
+      {#if data && (!data.electricalClean || (!data.repairLoads && Object.keys(data.gds.drc.rules).some( (rule) => rule.endsWith('_ANTENNA') )))}
         {@const repair = data.repairLoads ? { from: data.attempt } : true}
         <Button variant="outline" size="sm" disabled={stale} onclick={() => run(false, repair)}
           >{m.riscv_repairLoads()}</Button
@@ -134,10 +134,10 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if data}
     {@const peak = Math.max(1, ...data.density)}
-    {#if data.feedback}
+    {#each data.repairs as step (step.attempt)}
       <details>
-        <summary>OpenROAD · --repair-from {data.feedback.attempt.slice(0, 8)}</summary>
-        {#each data.feedback.changes as change}
+        <summary>OpenROAD · --repair-from {step.attempt.slice(0, 8)}</summary>
+        {#each step.changes as change}
           {@const parts = change.split(' ')}
           <div class="rv-split">
             <code>{parts[0]}</code>
@@ -146,9 +146,10 @@
             >
           </div>
         {/each}
-        <pre class="rv-code max-h-80 overflow-auto">{data.previousElectrical}</pre>
+        <pre class="rv-code max-h-80 overflow-auto">{step.electrical}</pre>
       </details>
-    {:else if data.repairLoads}
+    {/each}
+    {#if data.repairLoads && !data.repairs.length}
       <small>OpenROAD · --repair-loads</small>
     {/if}
     <div class="rv-grid">
