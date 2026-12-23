@@ -27,21 +27,25 @@
     focus,
     vcd,
     mapped,
+    routed,
   }: {
     text: string;
     focus?: number;
     vcd?: string;
     mapped?: string;
+    routed?: string;
   } = $props();
-  let showGates = $state(false);
-  const gateTrace = $derived(showGates ? mapped : undefined);
+  let source = $state<'rtl' | 'mapped' | 'routed'>('rtl');
+  const gateTrace = $derived(
+    source === 'routed' ? routed : source === 'mapped' ? mapped : undefined,
+  );
   const rtl = $derived(parseWaves(text, vcd));
   const parsed = $derived(gateTrace ? parseWaves(gateTrace) : rtl);
   const samples = $derived(parsed ?? []);
   const pins = $derived(vcd && !gateTrace ? [...signals, ...issueSignals] : signals);
   const bypass = $derived(samples.findIndex((sample) => sample.issueBypass) + 1);
   const mismatch = $derived(focus && rtl?.[focus - 1] ? focus : undefined);
-  // The two captures share a cycle axis. Reset it only when the RTL input changes.
+  // The captures share a cycle axis. Reset it only when the RTL input changes.
   let view = $derived(waveView(rtl?.length ?? 0, mismatch ?? 1));
   const { cycle, first, count } = $derived(view);
   const at = $derived(samples[cycle - 1]);
@@ -94,17 +98,26 @@
         <Button
           size="sm"
           variant="outline"
-          active={!showGates}
-          aria-pressed={!showGates}
-          onclick={() => (showGates = false)}>TinyChip.sv</Button
+          active={!gateTrace}
+          aria-pressed={!gateTrace}
+          onclick={() => (source = 'rtl')}>TinyChip.sv</Button
         >
         <Button
           size="sm"
           variant="outline"
-          active={showGates}
-          aria-pressed={showGates}
-          onclick={() => (showGates = true)}>TinyChip.mapped.v</Button
+          active={source === 'mapped'}
+          aria-pressed={source === 'mapped'}
+          onclick={() => (source = 'mapped')}>TinyChip.mapped.v</Button
         >
+        {#if routed}
+          <Button
+            size="sm"
+            variant="outline"
+            active={source === 'routed'}
+            aria-pressed={source === 'routed'}
+            onclick={() => (source = 'routed')}>routed.v</Button
+          >
+        {/if}
       </div>
     {/if}
     {#if at}

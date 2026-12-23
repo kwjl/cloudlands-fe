@@ -14,6 +14,8 @@
   import CopyButton from '$lib/components/ui/CopyButton.svelte';
   import { formatInteger } from '$lib/i18n/format';
   import { m } from '$shared/paraglide/messages.js';
+  import Layout from './Layout.svelte';
+  import type { Layout as LayoutResult } from './layout';
   import Waves from './Waves.svelte';
   import {
     command,
@@ -71,7 +73,11 @@
     all: 'Hammer + FireSim',
   });
   let result = $state.raw<Result>();
+  let layout = $state.raw<LayoutResult>();
   let running = $state(false);
+  let loading = $state(false);
+  let routing = $state(false);
+  const busy = $derived(running || routing || loading);
   let runs = $state.raw<Result[]>([]);
   const verified = $derived(
     runs.length === architectures.length &&
@@ -87,6 +93,7 @@
     verified ? Math.min(...runs.map((r) => r.bundle?.cycles ?? Infinity)) : undefined,
   );
   function select(r: Result) {
+    layout = undefined;
     result = r;
     name = r.name;
     schedule = r.schedule;
@@ -95,20 +102,21 @@
     defect = r.defect;
     isa = parseInt(r.isa, 16);
     if (r.code) code = r.code;
-    saved = false;
+    saved = undefined;
     view = '';
   }
   let current = $state('');
   let script = $state('');
   let message = $state('');
   let output = $state('');
-  let saved = $state(false);
+  let saved = $state<string>();
+  const reviewId = $derived(layout?.attempt ?? result?.run);
   let stopping = $state(false);
   let gone = false;
   let viewer: HTMLPreElement | undefined = $state();
   let view = $state('');
   let text = $state('');
-  const stale = $derived(result && command(result) !== cmd);
+  const stale = $derived(!!result && command(result) !== cmd);
   const steps = $derived(stagesFor(flow));
   const stageLabels = $derived<Record<string, string>>({
     inputs: 'AsciiDoc',
@@ -157,28 +165,35 @@
       if (view === file) text = m.riscv_partial();
     }
   }
-  async function loadLast() {
-    if (!runner || running) return;
+  let requested = $state('');
+  async function loadRun(id?: string) {
+    if (!runner || busy) return;
+    loading = true;
     message = '';
     view = '';
-    saved = false;
+    saved = undefined;
+    layout = undefined;
     try {
-      const r = await runner.restore();
-      if (running || gone) return;
+      const r = await runner.restore(id);
+      if (gone) return;
       runs = [];
       select(r);
     } catch {
       message = m.riscv_empty();
+    } finally {
+      loading = false;
     }
   }
   async function launch(fix = false, compare = false) {
-    if (!runner || running || !cmd) return;
+    if (!runner || busy || !cmd) return;
     if (fix) defect = false;
     const input = { ...design };
     runs = [];
     result = undefined;
+    layout = undefined;
     running = true;
-    saved = stopping = false;
+    saved = undefined;
+    stopping = false;
     message = output = view = script = current = '';
     try {
       for (const arch of compare ? architectures : [input.schedule]) {
@@ -230,10 +245,11 @@
     }
   }
   async function prepare() {
-    if (!team || !result) return;
+    if (!team || !result || busy) return;
+    const id = reviewId;
     try {
-      saved = await team(tasks(result));
-      if (!saved) message = m.riscv_retry();
+      if (await team(tasks(result, layout))) saved = id;
+      else message = m.riscv_retry();
     } catch {
       message = m.riscv_retry();
     }
@@ -246,17 +262,37 @@
       <small>RV64 · TinyChip · 0x80000000</small>
       <h2>{m.riscv_create()}</h2>
     </div>
-    {#if runner}<Button size="sm" variant="ghost" disabled={running} onclick={loadLast}
+    {#if runner}<Button size="sm" variant="ghost" disabled={busy} onclick={() => loadRun()}
         >{m.riscv_openLast()}</Button
       >{/if}
   </div>
+  {#if runner}
+    <details>
+      <summary>{m.riscv_byId()}</summary>
+      <div class="rv-row pt-2">
+        <Input
+          size="compact"
+          maxlength={32}
+          bind:value={requested}
+          disabled={busy}
+          aria-label={m.riscv_byId()}
+        />
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy || !/^[a-f0-9]{32}$/.test(requested)}
+          onclick={() => loadRun(requested)}>{m.riscv_open()}</Button
+        >
+      </div>
+    </details>
+  {/if}
   <div class="rv-grid">
     <div class="rv-card rv-stack">
       <label
         >{m.riscv_chipName()}<Input
           size="compact"
           bind:value={name}
-          disabled={running}
+          disabled={busy}
           maxlength={32}
         /></label
       >
@@ -267,7 +303,7 @@
             variant="outline"
             active={a === schedule}
             aria-pressed={a === schedule}
-            disabled={running}
+            disabled={busy}
             onclick={() => (schedule = a)}>{labels[a]}</Button
           >{/each}
       </div>
@@ -285,7 +321,7 @@
               variant="outline"
               active={!!(isa & (1 << i))}
               aria-pressed={!!(isa & (1 << i))}
-              disabled={running}
+              disabled={busy}
               onclick={() => (isa ^= 1 << i)}>{op}</Button
             >
           {/each}
@@ -298,7 +334,7 @@
             variant="outline"
             active={p === program}
             aria-pressed={p === program}
-            disabled={running}
+            disabled={busy}
             onclick={() => (program = p)}>{p === 'custom' ? m.riscv_custom() : p}</Button
           >{/each}
       </div>
@@ -306,7 +342,7 @@
           >{m.riscv_hex()}<Textarea
             size="compact"
             bind:value={code}
-            disabled={running}
+            disabled={busy}
             maxlength={2600}
           /></label
         >{/if}
@@ -316,7 +352,7 @@
           variant="ghost"
           active={defect}
           aria-pressed={defect}
-          disabled={running}
+          disabled={busy}
           onclick={() => (defect = !defect)}
           ><Fa icon={faTriangleExclamation} />{m.riscv_inject()}</Button
         >
@@ -330,7 +366,7 @@
             variant="outline"
             active={f === flow}
             aria-pressed={f === flow}
-            disabled={running}
+            disabled={busy}
             onclick={() => (flow = f)}>{labels[f]}</Button
           >{/each}
       </div>
@@ -355,11 +391,11 @@
           {#if running}<Button variant="outline" disabled={!script || stopping} onclick={cancel}
               >{m.riscv_cancel()}</Button
             >
-          {:else}<Button variant="primary" onclick={() => launch()}
+          {:else}<Button disabled={busy} variant="primary" onclick={() => launch()}
               ><Fa icon={faPlay} />{m.riscv_build()}</Button
             >
             {#if !defect}
-              <Button variant="outline" onclick={() => launch(false, true)}
+              <Button disabled={busy} variant="outline" onclick={() => launch(false, true)}
                 >{m.riscv_compareCores()}</Button
               >
             {/if}{/if}
@@ -389,11 +425,8 @@
             {#each runs as entry (entry.run)}
               <tr class:current={result?.run === entry.run}>
                 <td
-                  ><Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={running}
-                    onclick={() => select(entry)}>{labels[entry.schedule]}</Button
+                  ><Button size="sm" variant="ghost" disabled={busy} onclick={() => select(entry)}
+                    >{labels[entry.schedule]}</Button
                   ></td
                 >
                 <td>{entry.bundle ? m.riscv_match() : '—'}</td>
@@ -412,7 +445,7 @@
       <small>{m.riscv_scopeCycles()}</small>
     </div>
   {/if}
-  {#if result && !running}
+  {#if result && !running && !loading}
     {@const r = result}
     <div class="rv-split">
       <h3>{r.name} · {labels[r.schedule]} · {r.program} · {r.seconds} s</h3>
@@ -471,17 +504,27 @@
         </div>
       </details>
     {/if}
+    {#if runner?.route && r.mapped && r.physical?.netlistSha256}
+      {#key r.run}
+        <Layout {runner} {stale} result={r} bind:busy={routing} bind:data={layout} {openFile} />
+      {/key}
+    {/if}
     {#if r.samples}{#key r.run}<Waves
           text={r.samples}
           mapped={r.mapped}
+          routed={layout?.mapped}
           vcd={r.vcd}
           focus={r.diff?.cycle}
         />{/key}{/if}
     <div class="rv-card rv-stack">
       <div class="rv-split">
         <h3>{m.riscv_inspect()}</h3>
-        {#if team}<Button size="sm" variant="outline" disabled={saved} onclick={prepare}
-            ><Fa icon={faUsers} />{saved ? m.riscv_complete() : m.riscv_team()}</Button
+        {#if team}<Button
+            size="sm"
+            variant="outline"
+            disabled={busy || saved === reviewId}
+            onclick={prepare}
+            ><Fa icon={faUsers} />{saved === reviewId ? m.riscv_complete() : m.riscv_team()}</Button
           >{/if}
       </div>
       <div class="rv-split"><code>{r.base}</code><CopyButton text={r.base} /></div>

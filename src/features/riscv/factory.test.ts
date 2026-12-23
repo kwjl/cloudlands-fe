@@ -14,6 +14,7 @@ import {
   type Runner,
 } from './factory';
 import Factory from './Factory.svelte';
+import { layoutCommand, readLayout } from './layout';
 
 const design: Design = {
   name: 'Probe',
@@ -111,7 +112,7 @@ it('binds the waveform and four private reviewer tasks to a single run', async (
   await expect(readRun(read, id)).rejects.toThrow('TinyChip.sv');
 });
 
-it('requires matching Hammer statistics and a complete gate replay for a physical result', async () => {
+function physicalReport() {
   const { read, data, result, packet } = report();
   packet.flow = result.flow = 'physical';
   result.stages = [...stagesFor('physical'), 'prepared'];
@@ -134,6 +135,7 @@ it('requires matching Hammer statistics and a complete gate replay for a physica
     signoff: false,
     directory,
     cells: 13,
+    netlistSha256: sha('netlist'),
     cellArea: 28,
     periodNs: 10,
     corner: 'TT',
@@ -146,6 +148,11 @@ it('requires matching Hammer statistics and a complete gate replay for a physica
     ],
   };
   data[status] = JSON.stringify(receipt);
+  return { read, data, trace, receipt, status, packet };
+}
+
+it('requires matching Hammer statistics and a complete gate replay for a physical result', async () => {
+  const { read, data, trace, receipt, status } = physicalReport();
   expect((await readRun(read, id)).mapped).toBe(data[trace]);
   data[status] = JSON.stringify({ ...receipt, cellArea: 20 });
   await expect(readRun(read, id)).rejects.toThrow('status.json');
@@ -228,4 +235,142 @@ it('compares all four schedules on matching input', async () => {
   await fireEvent.click(screen.getByText(m.riscv_compareCores()));
   await waitFor(() => expect(started).toEqual(architectures));
   expect(await screen.findByText(m.riscv_bestCycles({ count: '2' }))).toBeTruthy();
+});
+
+it('ties a routed layout to one design, mapped netlist, attempt and repeatable zero-delay simulation', async () => {
+  const { read, data, receipt, status, packet } = physicalReport();
+  const run = await readRun(read, id);
+  const attempt = 'c'.repeat(32);
+  expect(layoutCommand(id, attempt)).toBe(
+    'python3 -B scripts/riscv/route.py ' + pathFor(id) + ' --attempt ' + attempt,
+  );
+  expect(() => layoutCommand(id, '../wrong')).toThrow();
+  expect(layoutCommand(id, attempt, true)).toBe(layoutCommand(id, attempt) + ' --repair-loads');
+  expect(() => layoutCommand('../new', attempt)).toThrow();
+  data['layout/latest'] = attempt;
+  const root = 'layout/' + attempt + '/';
+  const stream = {
+    schema: 'intent.riscv.streamout.v1',
+    status: 'passed',
+    signoff: false,
+    top: 'TinyChip',
+    cells: 1200,
+    defSha256: sha('def'),
+    gdsSha256: sha('gds'),
+    drc: { status: 'passed', violations: 0, rules: {}, reportSha256: sha('report') },
+  };
+  data[root + 'streamout.json'] = JSON.stringify(stream);
+  data[root + 'replay/mapped.txt'] = samples;
+  data[root + 'setup.rpt'] = 'setup slack (MET)';
+  data[root + 'hold.rpt'] = 'hold slack (MET)';
+  data[root + 'electrical.rpt'] = '';
+  data[root + 'constraints.rpt'] = '';
+  data[root + 'route.log'] =
+    'worst slack max 1.1\nTinyChip violations 0\nTinyChip stage timing\nworst slack max 3.2\nworst slack min 0.02\ntns max 0\ntns min 0\nTinyChip stage complete\n';
+  const report = {
+    schema: 'intent.riscv.layout.v1',
+    status: 'complete',
+    top: 'TinyChip',
+    signoff: false,
+    periodNs: 10,
+    corner: 'Nangate45 TT 1.1 V 25 C',
+    attempt,
+    run: id,
+    schedule: 'fetch',
+    stages: 'floorplan placement clock global routing extraction timing complete'.split(' '),
+    hammerSha256: sha(data[status]),
+    manifestSha256: sha(JSON.stringify(packet)),
+    netlistSha256: receipt.netlistSha256,
+    rtlSha256: receipt.rtlSha256,
+    files: {
+      'setup.rpt': sha(data[root + 'setup.rpt']),
+      'hold.rpt': sha(data[root + 'hold.rpt']),
+      'route.log': sha(data[root + 'route.log']),
+      'constraints.rpt': sha(''),
+      'electrical.rpt': sha(''),
+      'routed.v': sha('v'),
+      'TinyChip.gds': sha('gds'),
+      'routed.def': sha('def'),
+      'streamout.json': sha(JSON.stringify(stream)),
+    },
+    replay: {
+      netlistSha256: sha('v'),
+      gateHashes: { 'samples.txt': sha(samples), 'mapped.txt': sha(samples) },
+    },
+    violations: 0,
+    setupNs: 3.2,
+    holdNs: 0.02,
+    setupTns: 0,
+    holdTns: 0,
+    constraintsClean: true,
+    electricalClean: true,
+    density: Array(1024).fill(1),
+  };
+  const change = (patch: object) => {
+    data[root + 'status.json'] = JSON.stringify({ ...report, ...patch });
+  };
+  change({});
+  const layout = await readLayout(read, run);
+  expect(layout.status).toBe('complete');
+  expect(tasks(run, layout)).toContain(root);
+  expect(tasks(run, layout)).toContain(sha('gds'));
+  expect(() => tasks(run, { ...layout, run: attempt })).toThrow();
+  const route = vi.fn(async () => 'layout-script');
+  const restore = vi.fn(async () => run);
+  const runner: Runner = {
+    read,
+    route,
+    restore,
+    layout: (result, attempt) => readLayout(read, result, attempt),
+    start: vi.fn(),
+    stop: vi.fn(),
+    log: async () => '',
+    status: async () => ({ status: 'exited', runId: 'layout-job', exitCode: 0 }),
+  };
+  render(Factory, { runner });
+  await fireEvent.click(screen.getByText(m.riscv_byId()));
+  await fireEvent.input(screen.getByLabelText(m.riscv_byId()), { target: { value: id } });
+  await fireEvent.click(screen.getByText(m.riscv_open()));
+  await fireEvent.click(await screen.findByText(m.riscv_openLayout()));
+  expect(restore).toHaveBeenCalledWith(id);
+  expect(await screen.findByText('routed.v')).toBeTruthy();
+  expect(screen.getByText('TinyChip.gds')).toBeTruthy();
+  expect(route).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByText(m.riscv_route()));
+  await waitFor(() =>
+    expect(route).toHaveBeenCalledWith(id, expect.stringMatching(/^[a-f0-9]{32}$/), false),
+  );
+  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+  expect(screen.queryByText('routed.v')).toBeNull();
+  cleanup();
+  for (const patch of [
+    { signoff: true },
+    { netlistSha256: sha('other') },
+    { attempt: id },
+    { run: attempt },
+    { holdNs: -0.01 },
+    { holdNs: 0.1 },
+    { density: Array(1024).fill(0) },
+    { setupTns: -0.2 },
+    { violations: 1 },
+    { electricalClean: false },
+    { stages: [] },
+  ]) {
+    change(patch);
+    await expect(readLayout(read, run, attempt)).rejects.toThrow();
+  }
+  const original = data[root + 'route.log'];
+  data[root + 'route.log'] = original
+    .replace('0.02', '-0.01')
+    .replace('tns min 0', 'tns min -0.01');
+  report.files['route.log'] = sha(data[root + 'route.log']);
+  change({ status: 'violations', holdNs: -0.01, holdTns: -0.01 });
+  expect((await readLayout(read, run)).holdNs).toBe(-0.01);
+  data[root + 'route.log'] = original;
+  report.files['route.log'] = sha(original);
+  const changed = samples.replace('ffffffffffffffff', '0000000000000fff');
+  data[root + 'replay/mapped.txt'] = changed;
+  report.replay.gateHashes['mapped.txt'] = sha(changed);
+  change({});
+  await expect(readLayout(read, run)).rejects.toThrow();
 });

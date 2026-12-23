@@ -134,13 +134,16 @@ it('aligns pipeline issue with the retiring instruction and rejects a different 
   expect(parseWaves(words, vcd.replace('b0 2', 'b1 2'))).toBeNull();
   expect(parseWaves(words, vcd.replace('#4', '#6'))).toBeNull();
   expect(parseWaves(words, vcd.replace('17', '07'))).toBeNull();
-  render(Waves, { text: words, vcd, mapped: words });
+  render(Waves, { text: words, vcd, mapped: words, routed: words });
   await fireEvent.click(button(/issueBypass/));
   expect(slider().getAttribute('aria-valuenow')).toBe('2');
   expect(screen.getByText('0x000000008000000c')).toBeTruthy();
   await fireEvent.click(button('TinyChip.mapped.v'));
   expect(slider().getAttribute('aria-valuenow')).toBe('2');
   expect(screen.queryByText('0x000000008000000c')).toBeNull();
+  await fireEvent.click(button('routed.v'));
+  expect(slider().getAttribute('aria-valuenow')).toBe('2');
+  expect(button('routed.v').getAttribute('aria-pressed')).toBe('true');
   await fireEvent.click(button('TinyChip.sv'));
   expect(slider().getAttribute('aria-valuenow')).toBe('2');
   expect(screen.getByText('0x000000008000000c')).toBeTruthy();

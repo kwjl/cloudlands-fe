@@ -5,6 +5,7 @@ import {
   startScriptRequested,
   stopScriptRequested,
 } from '$store/renderer/slices/scripts/scripts-slice';
+import { layoutCommand, readLayout } from './layout';
 import { command, readRun, type Runner } from './factory';
 
 // Bind to the workspace at launch, even when the active tab changes mid-build.
@@ -16,23 +17,27 @@ export function factoryRunner(workspaceId: string): Runner {
       throw Error(file);
     return record.originalContent;
   }
+  async function launch(name: string, cmd: string) {
+    if (!cmd) throw Error('design.json');
+    const script = await store.dispatch(
+      createScriptDefinitionRequested(workspaceId, {
+        name,
+        command: cmd,
+        mode: 'command',
+        purpose: 'oneOff',
+        category: 'build',
+      }),
+    );
+    if (!script?.id || script.command !== cmd) throw Error('script.create');
+    store.dispatch(startScriptRequested(workspaceId, script.id));
+    return script.id;
+  }
   return {
-    async start(design, id) {
-      const cmd = command(design, id);
-      if (!cmd) throw Error('design.json');
-      const script = await store.dispatch(
-        createScriptDefinitionRequested(workspaceId, {
-          name: 'TinyChip · ' + design.name + ' · ' + id.slice(0, 8),
-          command: cmd,
-          mode: 'command',
-          purpose: 'oneOff',
-          category: 'build',
-        }),
-      );
-      if (!script?.id || script.command !== cmd) throw Error('script.create');
-      store.dispatch(startScriptRequested(workspaceId, script.id));
-      return script.id;
-    },
+    start: (design, id) =>
+      launch('TinyChip · ' + design.name + ' · ' + id.slice(0, 8), command(design, id)),
+    layout: (result, attempt) => readLayout(read, result, attempt),
+    route: (id, attempt, repairLoads) =>
+      launch('OpenROAD · ' + id.slice(0, 8), layoutCommand(id, attempt, repairLoads)),
     status: (id) => appClient.scripts.status(workspaceId, id),
     log: (id) => appClient.scripts.output(workspaceId, id, 10),
     stop(id) {

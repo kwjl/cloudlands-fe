@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { Layout } from './layout';
 import { study } from './replay';
 import { parseWaves, signals } from './waves';
 
@@ -98,6 +99,7 @@ const mapping = z.object({
   directory: z.string().regex(/^physical\/attempt-[a-zA-Z0-9_-]+$/),
   gateHashes: z.object({ 'samples.txt': fingerprint, 'mapped.txt': fingerprint }).optional(),
   rtlSha256: fingerprint.nullable(),
+  netlistSha256: fingerprint.optional(),
   cells: z.number().int().positive().optional(),
   cellArea: z.number().positive().optional(),
   corner: z.string(),
@@ -135,7 +137,7 @@ const packet = z.object({
   }),
 });
 export type Read = (file: string) => Promise<string>;
-async function fingerprintOf(data: ArrayBuffer) {
+export async function fingerprintOf(data: ArrayBuffer) {
   const bytes = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
 }
@@ -319,6 +321,8 @@ export async function readRun(read: Read, id: string, expected?: Design) {
 export type Result = Awaited<ReturnType<typeof readRun>>;
 export interface Runner {
   start: (design: Design, id: string) => Promise<string>;
+  layout?: (result: Result, attempt?: string) => Promise<Layout>;
+  route?: (id: string, attempt: string, repairLoads?: boolean) => Promise<string>;
   status: (
     script: string,
   ) => Promise<{ status: string; runId?: string; exitCode?: number | null; error?: string } | null>;
@@ -327,7 +331,16 @@ export interface Runner {
   read: Read;
   restore: (id?: string, expected?: Design) => Promise<Result>;
 }
-export function tasks(r: Result) {
+export function tasks(r: Result, layout?: Layout) {
+  if (layout && (layout.run !== r.run || layout.rtlSha256 !== r.physical?.rtlSha256))
+    throw Error('layout/status.json');
+  const layoutReview = layout
+    ? ' Inspect layout/' +
+      layout.attempt +
+      '/ for the routed replay, setup, hold, routing and KLayout reports. Confirm GDS SHA-256 ' +
+      layout.gds.gdsSha256 +
+      '. This is research evidence only.'
+    : '';
   const work = [
     [
       'Chisel and Diplomacy',
@@ -343,7 +356,9 @@ export function tasks(r: Result) {
     ],
     [
       'FireSim and Hammer',
-      'Check the target manifest, metasimulation and physical/status.json. List missing evidence for signoff.',
+      'Check the target manifest, metasimulation and physical/status.json.' +
+        layoutReview +
+        ' List missing evidence for signoff.',
     ],
   ];
   return work
