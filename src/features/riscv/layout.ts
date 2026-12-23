@@ -58,6 +58,22 @@ const stream = z.object({
   }),
 });
 
+// Preserve OpenSTA's report headings. Negative slack can print as -0.00,
+// so count its explicit verdict instead of comparing rounded numbers.
+export function electricalFindings(report: string) {
+  const counts = new Map<string, number>();
+  let heading = '';
+  for (const row of report.split('\n')) {
+    const line = row.trim();
+    if (/^max (slew|capacitance|fanout)$/.test(line)) heading = line;
+    if (line.endsWith('(VIOLATED)')) {
+      if (!heading) return [];
+      counts.set(heading, (counts.get(heading) ?? 0) + 1);
+    }
+  }
+  return Array.from(counts, ([name, count]) => ({ name, count }));
+}
+
 export async function readLayout(read: Read, r: Result, attempt?: string) {
   const root = pathFor(r.run) + 'layout/';
   const id = identifier.parse(attempt ?? (await read(root + 'latest')).trim());
@@ -139,10 +155,21 @@ export async function readLayout(read: Read, r: Result, attempt?: string) {
     gds.gdsSha256 !== data.files['TinyChip.gds'] ||
     !data.density.some(Boolean) ||
     data.density.reduce((sum, n) => sum + n, 0) > gds.cells ||
+    Object.values(gds.drc.rules).reduce((sum, n) => sum + n, 0) !== gds.drc.violations ||
     (gds.drc.status === 'passed') !== (gds.drc.violations === 0) ||
     (data.status === 'complete') !== clean
   )
     throw Error('layout/streamout.json');
-  return { ...data, gds, base, setup, hold, constraints, electrical, mapped };
+  return {
+    ...data,
+    gds,
+    base,
+    setup,
+    hold,
+    constraints,
+    electrical,
+    findings: electricalFindings(electrical),
+    mapped,
+  };
 }
 export type Layout = Awaited<ReturnType<typeof readLayout>>;

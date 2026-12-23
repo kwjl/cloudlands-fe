@@ -339,7 +339,13 @@ export function tasks(r: Result, layout?: Layout) {
       layout.attempt +
       '/ for the routed replay, setup, hold, routing and KLayout reports. Confirm GDS SHA-256 ' +
       layout.gds.gdsSha256 +
-      '. This is research evidence only.'
+      '. Check ' +
+      [
+        `router (${layout.violations})`,
+        `KLayout (${layout.gds.drc.violations})`,
+        ...layout.findings.map(({ name, count }) => `${name} (${count})`),
+      ].join(', ') +
+      ' against the raw reports. This is research evidence only.'
     : '';
   const work = [
     [

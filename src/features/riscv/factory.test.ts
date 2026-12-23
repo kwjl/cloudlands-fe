@@ -14,7 +14,7 @@ import {
   type Runner,
 } from './factory';
 import Factory from './Factory.svelte';
-import { layoutCommand, readLayout } from './layout';
+import { electricalFindings, layoutCommand, readLayout } from './layout';
 
 const design: Design = {
   name: 'Probe',
@@ -237,6 +237,18 @@ it('compares all four schedules on matching input', async () => {
   expect(await screen.findByText(m.riscv_bestCycles({ count: '2' }))).toBeTruthy();
 });
 
+it('counts explicit OpenSTA violations, including slack rounded to zero', () => {
+  expect(
+    electricalFindings(
+      'max slew\nA/Z 0.20 0.20 -0.00 (VIOLATED)\nB/Z 0.20 0.19 0.01 (MET)\nmax capacitance\nA/Z 12 15 -3 (VIOLATED)\n\nC/Z 13 15 -2 (VIOLATED)',
+    ),
+  ).toEqual([
+    { name: 'max slew', count: 1 },
+    { name: 'max capacitance', count: 2 },
+  ]);
+  expect(electricalFindings('')).toEqual([]);
+});
+
 it('ties a routed layout to one design, mapped netlist, attempt and repeatable zero-delay simulation', async () => {
   const { read, data, receipt, status, packet } = physicalReport();
   const run = await readRun(read, id);
@@ -342,7 +354,6 @@ it('ties a routed layout to one design, mapped netlist, attempt and repeatable z
   );
   await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
   expect(screen.queryByText('routed.v')).toBeNull();
-  cleanup();
   for (const patch of [
     { signoff: true },
     { netlistSha256: sha('other') },
@@ -368,6 +379,24 @@ it('ties a routed layout to one design, mapped netlist, attempt and repeatable z
   expect((await readLayout(read, run)).holdNs).toBe(-0.01);
   data[root + 'route.log'] = original;
   report.files['route.log'] = sha(original);
+  const violations = {
+    status: 'failed',
+    violations: 13,
+    rules: { METAL5_ANTENNA: 13 },
+    reportSha256: sha('report'),
+  };
+  const updateStream = (drc: object) => {
+    data[root + 'streamout.json'] = JSON.stringify({ ...stream, drc });
+    report.files['streamout.json'] = sha(data[root + 'streamout.json']);
+    change({ status: 'violations' });
+  };
+  updateStream(violations);
+  expect(tasks(run, await readLayout(read, run))).toContain('KLayout (13)');
+  await fireEvent.click(screen.getByText(m.riscv_openLayout()));
+  expect(await screen.findByText(m.riscv_repairLoads())).toBeTruthy();
+  updateStream({ ...violations, violations: 1 });
+  await expect(readLayout(read, run)).rejects.toThrow();
+  updateStream(stream.drc);
   const changed = samples.replace('ffffffffffffffff', '0000000000000fff');
   data[root + 'replay/mapped.txt'] = changed;
   report.replay.gateHashes['mapped.txt'] = sha(changed);

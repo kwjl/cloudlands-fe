@@ -119,7 +119,7 @@
       >
       <Button variant="ghost" size="sm" onclick={() => run(true)}>{m.riscv_openLayout()}</Button>
       <CopyButton text={cmd} />
-      {#if data && !data.electricalClean && !data.repairLoads}
+      {#if data && !data.repairLoads && (!data.electricalClean || Object.keys(data.gds.drc.rules).some( (rule) => rule.endsWith('_ANTENNA') ))}
         <Button variant="outline" size="sm" disabled={stale} onclick={() => run(false, true)}
           >{m.riscv_repairLoads()}</Button
         >
@@ -177,6 +177,15 @@
         <p class:text-warning-ink={data.violations > 0}>
           {m.riscv_routerViolations()} · {formatInteger(data.violations)}
         </p>
+        {#if data.findings.length}
+          <div class="text-warning-ink">
+            {#each data.findings as finding}
+              <div class="rv-split">
+                <code>{finding.name}</code><strong>{formatInteger(finding.count)}</strong>
+              </div>
+            {/each}
+          </div>
+        {/if}
         <p class:text-warning-ink={data.gds.drc.status !== 'passed'}>
           KLayout · FreePDK45 DRC · {formatInteger(data.gds.drc.violations)}
         </p>
