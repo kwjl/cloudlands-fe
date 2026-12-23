@@ -4,6 +4,9 @@ import { parseWaves, signals } from './waves';
 
 const identifier = z.string().regex(/^[0-9a-f]{32}$/);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
+const driverChange = z
+  .string()
+  .regex(/^[A-Za-z0-9_]+\/(?:[ZQ] [A-Z0-9_]+ \+?[A-Z0-9_]+|ZN NAND2_X1 NAND2_X2)$/);
 
 export type LayoutRepair = boolean | { from: string };
 
@@ -49,7 +52,7 @@ const receipt = z.object({
     .object({
       attempt: identifier,
       sourceSha256: digest,
-      changes: z.array(z.string().regex(/^[A-Za-z0-9_]+\/(Z|Q) [A-Z0-9_]+ \+?[A-Z0-9_]+$/)).min(1),
+      changes: z.array(driverChange).min(1),
     })
     .optional(),
   stages: z.array(z.string()),
